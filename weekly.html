@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>재고 노트 - 주간 목록</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <style>
+        /* 페리윙클 디자인 시스템 */
+        :root {
+            --periwinkle: #CCCCFF;
+            --periwinkle-dark: #A3B1FF;
+            --white: #FFFFFF;
+            --text-dark: #333333;
+            --text-grey: #888888;
+            --bg-light: #F8F9FD;
+            --danger: #FF6B6B;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body { 
+            margin: 0; padding: 0; background-color: #E2E8F0; 
+            font-family: 'Noto Sans KR', sans-serif;
+            display: flex; justify-content: center; align-items: center; 
+            min-height: 100vh;
+        }
+
+        .app-container {
+            width: 100%; max-width: 400px; height: 100vh; max-height: 850px; 
+            background-color: var(--bg-light); box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            display: flex; flex-direction: column; position: relative; overflow: hidden;
+        }
+
+        /* 상단 헤더 */
+        .app-header {
+            padding: 20px; display: flex; justify-content: space-between; align-items: center;
+            background-color: var(--white); border-bottom: 1px solid #f0f0f0;
+        }
+        .back-btn { font-size: 20px; color: var(--text-dark); cursor: pointer; text-decoration: none; }
+        .header-title { font-weight: 900; color: var(--text-dark); font-size: 18px; }
+        .calendar-btn { font-size: 20px; color: var(--periwinkle-dark); cursor: pointer; }
+
+        /* 주간 날짜 스크롤 영역 */
+        .date-scroll-container {
+            display: flex; gap: 12px; padding: 15px 20px; background: var(--white);
+            overflow-x: auto; white-space: nowrap; scrollbar-width: none;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .date-scroll-container::-webkit-scrollbar { display: none; }
+        
+        .date-chip {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            width: 55px; height: 65px; border-radius: 18px; cursor: pointer;
+            background: var(--white); color: var(--text-grey); border: 1px solid #eee;
+            transition: 0.2s;
+        }
+        .date-chip .day { font-size: 12px; margin-bottom: 4px; }
+        .date-chip .date { font-size: 16px; font-weight: 700; }
+        
+        .date-chip.active {
+            background: var(--periwinkle); color: var(--white); border-color: var(--periwinkle);
+            box-shadow: 0 5px 15px rgba(204, 204, 255, 0.4);
+        }
+
+        /* 리스트 영역 */
+        .list-area {
+            flex: 1; padding: 20px; overflow-y: auto;
+        }
+        .list-item {
+            display: flex; align-items: center; gap: 15px; background: var(--white);
+            padding: 15px; border-radius: 16px; margin-bottom: 15px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.03); 
+            transition: all 0.2s ease;
+        }
+
+        /* --- 체크 완료된 아이템 디자인 (밑줄, 흐려짐) --- */
+        .list-item.checked {
+            opacity: 0.5; background-color: #f5f7fa;
+        }
+        .list-item.checked .item-name {
+            text-decoration: line-through; color: var(--text-grey);
+        }
+
+        /* 제품 사진 (썸네일) */
+        .item-thumb {
+            width: 65px; height: 65px; border-radius: 12px; background: #eee;
+            display: flex; justify-content: center; align-items: center; 
+            flex-shrink: 0; overflow: hidden; cursor: pointer;
+        }
+        .item-thumb img { width: 100%; height: 100%; object-fit: cover; }
+        
+        /* 제품 정보 (이제 눌러도 아무 반응 없음!) */
+        .item-info { flex: 1; pointer-events: none; } /* 실수로 눌리는 걸 원천 차단 */
+        .item-name { font-size: 16px; font-weight: 700; color: var(--text-dark); margin-bottom: 5px; transition: 0.2s; }
+        .item-status { font-size: 12px; font-weight: 500; color: var(--danger); }
+
+        /* --- 우측 체크 버튼 디자인 --- */
+        .check-btn {
+            width: 32px; height: 32px; border-radius: 50%;
+            border: 2px solid #ccc; display: flex; align-items: center; justify-content: center;
+            color: transparent; cursor: pointer; transition: all 0.2s;
+            flex-shrink: 0;
+        }
+        /* 체크 버튼 눌렀을 때 살짝 들어가는 느낌 */
+        .check-btn:active { transform: scale(0.9); }
+        
+        /* 체크됐을 때 버튼 색상 변화 */
+        .list-item.checked .check-btn {
+            background-color: var(--periwinkle-dark); border-color: var(--periwinkle-dark); color: white;
+        }
+
+        /* 사진 확대 팝업 스타일 */
+        .zoom-overlay {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(0,0,0,0.85); 
+            display: none; 
+            justify-content: center; align-items: center;
+            z-index: 100; cursor: pointer;
+            opacity: 0; transition: opacity 0.3s;
+        }
+        .zoom-overlay.active { display: flex; opacity: 1; }
+
+        .zoom-img {
+            max-width: 90%; max-height: 80%;
+            border-radius: 15px; border: 4px solid var(--white);
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            transition: transform 0.3s cubic-bezier(0.17, 0.67, 0.28, 0.94);
+            transform: scale(0.5); 
+        }
+        .zoom-overlay.active .zoom-img { transform: scale(1); }
+    </style>
+</head>
+<body>
+
+    <div class="zoom-overlay" id="zoomOverlay" onclick="closeZoom()">
+        <img src="" alt="확대된 상품 사진" class="zoom-img" id="zoomImg">
+    </div>
+
+    <div class="app-container">
+        <div class="app-header">
+            <a href="index.html" class="back-btn"><i class="fa-solid fa-chevron-left"></i></a>
+            <div class="header-title">이번 주 폐기 목록</div>
+            <i class="fa-solid fa-calendar-days calendar-btn" onclick="location.href='monthly.html'"></i>
+        </div>
+
+        <div class="date-scroll-container">
+            <div class="date-chip active">
+                <div class="day">월</div>
+                <div class="date">5/25</div>
+            </div>
+            <div class="date-chip">
+                <div class="day">화</div>
+                <div class="date">5/26</div>
+            </div>
+            <div class="date-chip">
+                <div class="day">수</div>
+                <div class="date">5/27</div>
+            </div>
+            <div class="date-chip">
+                <div class="day">목</div>
+                <div class="date">5/28</div>
+            </div>
+            <div class="date-chip">
+                <div class="day">금</div>
+                <div class="date">5/29</div>
+            </div>
+        </div>
+
+        <div class="list-area" id="listArea">
+            
+            <div class="list-item">
+                <div class="item-thumb" onclick="zoomImage('https://images.unsplash.com/photo-1628840042765-356cda07504e?w=800&q=80', event)">
+                    <img src="https://images.unsplash.com/photo-1628840042765-356cda07504e?w=150&q=80" alt="삼각김밥">
+                </div>
+                
+                <div class="item-info">
+                    <div class="item-name">참치마요 삼각김밥</div>
+                    <div class="item-status">오늘 폐기</div>
+                </div>
+                
+                <div class="check-btn" onclick="toggleCheck(this.parentElement)">
+                    <i class="fa-solid fa-check"></i>
+                </div>
+            </div>
+
+            <div class="list-item">
+                <div class="item-thumb" onclick="zoomImage('https://images.unsplash.com/photo-1559525839-b184a4d698c7?w=800&q=80', event)">
+                    <img src="https://images.unsplash.com/photo-1559525839-b184a4d698c7?w=150&q=80" alt="커피">
+                </div>
+                <div class="item-info">
+                    <div class="item-name">스타벅스 미디엄 로스트</div>
+                    <div class="item-status">오늘 폐기</div>
+                </div>
+                <div class="check-btn" onclick="toggleCheck(this.parentElement)">
+                    <i class="fa-solid fa-check"></i>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // 1. 사진 확대 기능
+        function zoomImage(imgSrc, event) {
+            document.getElementById('zoomImg').src = imgSrc; 
+            document.getElementById('zoomOverlay').classList.add('active'); 
+        }
+
+        // 2. 사진 확대 팝업 닫기
+        function closeZoom() {
+            document.getElementById('zoomOverlay').classList.remove('active');
+        }
+
+        // 3. 밑줄 쫙! 투두 리스트 체크 기능 (오직 체크박스만 이 함수를 실행함)
+        function toggleCheck(element) {
+            element.classList.toggle('checked');
+        }
+    </script>
+
+</body>
+</html>
